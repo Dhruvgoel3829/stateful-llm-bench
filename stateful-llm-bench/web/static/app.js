@@ -812,7 +812,12 @@ function syncCustomButton() {
 function customHistoryNote(r) {
   const n = r.context_turns || 0;
   const turns = `${n} prior turn${n === 1 ? '' : 's'}`;
-  if (r.history_source === 'dataset') return `inherited ${turns} from live session`;
+  if (r.history_source === 'dataset') {
+    if (r.cache_branch && r.cache_branch.tokens_restored) {
+      return `inherited ${turns} · KV snapshot restored (${fmt(r.cache_branch.restore_ms, 1)} ms)`;
+    }
+    return `inherited ${turns} from live session`;
+  }
   if (r.history_source === 'custom') return `continued chat · ${turns}`;
   return 'fresh chat · 0 prior turns';
 }

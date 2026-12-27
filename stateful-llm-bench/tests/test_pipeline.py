@@ -62,6 +62,32 @@ def test_live_slot_pinning_keeps_stateless_and_stateful_caches_separate():
         srv.shutdown(); State.slots.clear()
 
 
+def test_slot_cache_snapshot_branches_into_new_slot():
+    srv = start(18083)
+    try:
+        State.saved.clear()
+        b = QwenBackend("http://127.0.0.1:18083", n_predict=8, server_pid=None,
+                        slot=1, stateless_slot=0)
+        b.start_session("s", "stateful")
+        for t in CONVO["turns"][:6]:
+            b.send_turn("s", t["user"], t["assistant"])
+        history = list(b.sessions["s"]["history"])
+        prompt = chatml(history, "What should happen next?")
+        saved = b.save_slot(1, "branch.bin")
+        assert saved["n_saved"] > 0
+        b._erase_slot(2)
+        cold = b.complete_prompt(prompt, stateful=True, n_predict=8, slot=2)
+        assert cold.cached_tokens == 0
+        restored = b.restore_slot(2, "branch.bin")
+        assert restored["n_restored"] == saved["n_saved"]
+        warm = b.complete_prompt(prompt, stateful=True, n_predict=8, slot=2)
+        assert warm.cached_tokens > 0
+        assert warm.prefill_tokens < cold.prefill_tokens
+        assert 1 in State.slots  # source slot cache is preserved
+    finally:
+        srv.shutdown(); State.slots.clear(); State.saved.clear()
+
+
 def test_complete_prompt_does_not_mutate_session_history():
     srv = start(18082)
     try:

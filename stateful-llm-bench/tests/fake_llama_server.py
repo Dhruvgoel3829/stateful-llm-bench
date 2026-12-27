@@ -10,6 +10,7 @@ TOK = re.compile(r"<\|[^|]+\|>|\w+|[^\w\s]")
 
 class State:
     slots: dict[int, list[str]] = {}
+    saved: dict[str, list[str]] = {}
 
 
 def tokenize(text):
@@ -36,6 +37,22 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/slots/") and "action=erase" in self.path:
             sid = int(self.path.split("/")[2].split("?")[0])
             return self._send({"id_slot": sid, "n_erased": len(State.slots.pop(sid, []))})
+        if self.path.startswith("/slots/") and "action=save" in self.path:
+            sid = int(self.path.split("/")[2].split("?")[0])
+            filename = body["filename"]
+            toks = list(State.slots.get(sid, []))
+            State.saved[filename] = toks
+            return self._send({"id_slot": sid, "filename": filename, "n_saved": len(toks),
+                               "n_written": len(toks) * 8, "timings": {"save_ms": 1.0}})
+        if self.path.startswith("/slots/") and "action=restore" in self.path:
+            sid = int(self.path.split("/")[2].split("?")[0])
+            filename = body["filename"]
+            if filename not in State.saved:
+                return self._send({"error": "not found"}, 404)
+            toks = list(State.saved[filename])
+            State.slots[sid] = toks
+            return self._send({"id_slot": sid, "filename": filename, "n_restored": len(toks),
+                               "n_read": len(toks) * 8, "timings": {"restore_ms": 1.0}})
         if self.path == "/completion":
             toks = tokenize(body["prompt"])
             slot = body.get("id_slot", -1)

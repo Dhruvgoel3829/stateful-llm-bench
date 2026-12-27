@@ -98,7 +98,10 @@ The demo server automatically starts a dedicated llama-server on
 `-c 24576 -np 3 --no-webui -ngl 99 --slot-save-path /tmp/stateful-llm-bench-slots` (8192 context per slot; the slot save path enables explicit `/slots/<id>?action=erase` cache clearing between sessions). Three slots are kept separate
 so workloads cannot clobber each other: stateless requests are pinned to slot 0 with
 `cache_prompt=false`, dataset live replay stateful requests to slot 1 with `cache_prompt=true`,
-and custom-chat stateful requests to slot 2 with `cache_prompt=true`.
+and custom-chat stateful requests to slot 2 with `cache_prompt=true`. When the first custom
+prompt inherits history from the active dataset live session, the server saves slot 1's KV
+snapshot and restores it into slot 2 (`/slots/1?action=save` → `/slots/2?action=restore`),
+warm-starting the branch without re-prefilling the inherited history or disturbing slot 1.
 
 API endpoints used by the dashboard:
 - `GET /api/live/status` — server state, GPU name/VRAM, slot config;

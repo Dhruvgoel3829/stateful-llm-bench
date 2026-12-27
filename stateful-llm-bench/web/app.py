@@ -495,6 +495,23 @@ class LiveManager:
             s["index"] = idx + 1
             return result
 
+    def _branch_dataset_cache(self) -> dict | None:
+        """Warm custom-chat slot 2 from dataset slot 1's KV snapshot without touching slot 1."""
+        filename = "custom-chat-branch.bin"
+        try:
+            saved = self.backend.save_slot(1, filename)
+            restored = self.backend.restore_slot(2, filename)
+            return {
+                "filename": filename,
+                "tokens_saved": int(saved.get("n_saved", 0)),
+                "tokens_restored": int(restored.get("n_restored", 0)),
+                "save_ms": round(float((saved.get("timings") or {}).get("save_ms", 0.0)), 2),
+                "restore_ms": round(float((restored.get("timings") or {}).get("restore_ms", 0.0)), 2),
+            }
+        except Exception:
+            self.backend._erase_slot(2)
+            return None
+
     def custom_prompt(self, sid: str | None, prompt: str, max_tokens: int = 128,
                       custom_session_id: str | None = None) -> dict:
         """Run a free-form prompt on both slots within a persistent custom chat session.
@@ -530,6 +547,7 @@ class LiveManager:
                 csid = uuid.uuid4().hex[:12]
                 history = []
                 history_source = "empty"
+                branch_cache = None
                 if sid and sid in self.sessions:
                     session = self.sessions[sid]
                     bsession = self.backend.sessions.get(session["sl_sid"])
@@ -537,6 +555,8 @@ class LiveManager:
                         history = [tuple(x) for x in bsession["history"]]
                         history_source = "dataset"
                 self.backend._erase_slot(2)
+                if history_source == "dataset" and history:
+                    branch_cache = self._branch_dataset_cache()
                 custom = {"id": csid, "history": history, "rounds": 0}
                 self.custom_sessions[csid] = custom
             context_turns = len(history) // 2
@@ -584,6 +604,7 @@ class LiveManager:
                     "round": custom["rounds"],
                     "context_turns": context_turns,
                     "history_source": history_source,
+                    "cache_branch": branch_cache,
                     "history_turns_after": len(custom["history"]) // 2,
                     "canonical_reply": "stateful",
                     "stateless": sl,

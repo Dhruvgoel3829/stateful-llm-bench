@@ -59,6 +59,23 @@ class QwenBackend:
         except requests.RequestException:
             pass
 
+    def _slot_action(self, action: str, slot: int | None, filename: str | None = None,
+                     timeout: float = 120) -> dict:
+        payload = {"filename": filename} if filename is not None else {}
+        r = requests.post(
+            f"{self.url}/slots/{self.slot if slot is None else slot}?action={action}",
+            json=payload, timeout=timeout)
+        r.raise_for_status()
+        return r.json()
+
+    def save_slot(self, slot: int | None = None, filename: str = "slot.bin") -> dict:
+        """Persist a slot's prompt/KV state under --slot-save-path for branching."""
+        return self._slot_action("save", slot, filename)
+
+    def restore_slot(self, slot: int | None = None, filename: str = "slot.bin") -> dict:
+        """Restore a saved prompt/KV state into a slot (warm-start without re-prefill)."""
+        return self._slot_action("restore", slot, filename)
+
     def health(self) -> bool:
         try:
             return requests.get(f"{self.url}/health", timeout=5).ok
