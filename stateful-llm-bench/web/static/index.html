@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>stateful-llm-bench · Stateless vs Stateful multi-turn inference</title>
   <link rel="stylesheet" href="/static/style.css">
+  <script>
+    try { if (localStorage.getItem('slb-theme') === 'night') document.documentElement.dataset.theme = 'night'; } catch (e) {}
+  </script>
 </head>
 <body>
   <header class="topbar">
@@ -13,13 +16,32 @@
       <nav class="nav">
         <a href="#overview">Overview</a>
         <a href="#replay">Live replay</a>
+        <a href="#custom-panel">Live chat</a>
         <a href="#results">Results</a>
         <a href="#dataset">Dataset</a>
         <a href="#method">Method</a>
       </nav>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to night mode">☾ Night</button>
       <span class="pill" id="run-pill">Qwen2.5-1.5B · llama.cpp · Vulkan</span>
     </div>
   </header>
+
+  <div class="ticker" aria-hidden="true">
+    <div class="ticker-track">
+      <div class="ticker-group">
+        <span>STATELESS RE-PREFILLS EVERYTHING</span><i>✦</i>
+        <span>STATEFUL REUSES THE KV-CACHE</span><i>✦</i>
+        <span>600 CONVERSATIONS / 18,600 TURNS / 20 DOMAINS</span><i>✦</i>
+        <span>QWEN 2.5 · 1.5B · VULKAN · RTX 5050</span><i>✦</i>
+      </div>
+      <div class="ticker-group">
+        <span>STATELESS RE-PREFILLS EVERYTHING</span><i>✦</i>
+        <span>STATEFUL REUSES THE KV-CACHE</span><i>✦</i>
+        <span>600 CONVERSATIONS / 18,600 TURNS / 20 DOMAINS</span><i>✦</i>
+        <span>QWEN 2.5 · 1.5B · VULKAN · RTX 5050</span><i>✦</i>
+      </div>
+    </div>
+  </div>
 
   <main>
     <section id="overview" class="hero">
@@ -32,7 +54,7 @@
           every turn, and how much disappears when the KV-cache is kept alive between turns.
         </p>
         <div class="hero-actions">
-          <a class="btn primary" href="#replay">▶ Try the live replay</a>
+          <a class="btn primary" href="#replay">▶ Try recorded &amp; live GPU demo</a>
           <a class="btn" href="#results">See measured results</a>
           <a class="btn" href="#dataset">Explore the dataset</a>
         </div>
@@ -48,10 +70,25 @@
             <div class="eyebrow">Interactive demo</div>
             <h2>Watch the waste disappear, turn by turn</h2>
             <p>
-              Pick a conversation from the dataset and play it back using the real per-turn
-              measurements from the GPU run. Both modes send byte-identical ChatML prompts;
-              only the server-side cache policy changes.
+              Pick a conversation and either replay the recorded GPU measurements or switch to
+              <strong>Live GPU inference</strong> to run Qwen2.5-1.5B on this machine's NVIDIA GPU,
+              turn by turn. In both stateless and stateful modes the prompts are byte-identical;
+              only the server-side KV-cache policy changes.
             </p>
+          </div>
+        </div>
+
+        <div class="replay-mode-row">
+          <div class="mode-switch" role="tablist" aria-label="Measurement source">
+            <button class="mode-btn active" id="mode-recorded" role="tab" aria-selected="true">Recorded run</button>
+            <button class="mode-btn" id="mode-live" role="tab" aria-selected="false">Live GPU inference</button>
+          </div>
+          <div class="live-bar" id="live-bar" hidden>
+            <span class="live-dot" id="live-dot"></span>
+            <strong id="live-state">Live GPU offline</strong>
+            <span class="live-sep">·</span>
+            <span id="live-gpu">checking GPU…</span>
+            <span class="live-meta" id="live-meta">First GPU run auto-starts llama-server (Vulkan, 3 slots)</span>
           </div>
         </div>
 
@@ -85,7 +122,7 @@
           <div class="panel chat-panel">
             <div class="panel-head">
               <h3>Conversation transcript</h3>
-              <span class="tag">scripted replies · teacher-forced</span>
+              <span class="tag" id="chat-tag">scripted replies · teacher-forced</span>
             </div>
             <div class="chat-scroll" id="chat-scroll"></div>
           </div>
@@ -93,20 +130,22 @@
           <div class="replay-side">
             <div class="race-grid" id="race-grid">
               <div class="race-card stateless" id="card-stateless">
-                <div class="race-head"><span class="dot"></span><h3>Stateless</h3><span class="race-badge">re-prefills everything</span></div>
+                <div class="race-head"><span class="dot"></span><h3>Stateless</h3><span class="race-badge" id="sl-mode-badge">re-prefills everything</span></div>
                 <div class="race-latency"><span id="sl-latency">—</span><small>ms this turn</small></div>
                 <div class="metric-row"><span>Context</span><strong id="sl-context">—</strong></div>
                 <div class="metric-row"><span>Freshly prefilled</span><strong id="sl-prefill">—</strong></div>
                 <div class="metric-row"><span>Reused from cache</span><strong id="sl-cached">—</strong></div>
+                <div class="metric-row"><span>GPU VRAM (peak)</span><strong id="sl-gpu">—</strong></div>
                 <div class="bar-track"><div class="bar-fill" id="sl-bar"></div></div>
                 <div class="metric-row total"><span>Cumulative</span><strong id="sl-cum">—</strong></div>
               </div>
               <div class="race-card stateful" id="card-stateful">
-                <div class="race-head"><span class="dot"></span><h3>Stateful</h3><span class="race-badge">KV-cache reused</span></div>
+                <div class="race-head"><span class="dot"></span><h3>Stateful</h3><span class="race-badge" id="sf-mode-badge">KV-cache reused</span></div>
                 <div class="race-latency"><span id="sf-latency">—</span><small>ms this turn</small></div>
                 <div class="metric-row"><span>Context</span><strong id="sf-context">—</strong></div>
                 <div class="metric-row"><span>Freshly prefilled</span><strong id="sf-prefill">—</strong></div>
                 <div class="metric-row"><span>Reused from cache</span><strong id="sf-cached">—</strong></div>
+                <div class="metric-row"><span>GPU VRAM (peak)</span><strong id="sf-gpu">—</strong></div>
                 <div class="bar-track"><div class="bar-fill" id="sf-bar"></div></div>
                 <div class="metric-row total"><span>Cumulative</span><strong id="sf-cum">—</strong></div>
               </div>
@@ -133,9 +172,47 @@
           </div>
         </div>
 
+        <div class="panel chat-shell" id="custom-panel">
+          <div class="chat-shell-head">
+            <div>
+              <div class="chat-title-row">
+                <span class="live-dot"></span>
+                <h3>Live GPU chat</h3>
+                <span class="tag" id="custom-context-tag">new chat · empty history</span>
+              </div>
+              <p class="panel-sub">
+                Chat with Qwen2.5-1.5B on this machine's GPU. Every message runs twice on the same
+                model and prompt: stateless (slot 0, cache off) beside stateful (slot 2, cache on).
+                History persists between prompts, so you can watch cache reuse grow turn by turn.
+              </p>
+            </div>
+            <button class="btn small" id="btn-custom-reset" title="Start a new custom chat">↺ New chat</button>
+          </div>
+          <div class="chat-thread" id="custom-results" aria-live="polite"></div>
+          <div class="chat-composer">
+            <div id="custom-status" class="custom-status" role="status">Live GPU inference runs both slots on the same prompt; only the KV-cache policy differs.</div>
+            <div class="composer-box">
+              <textarea id="custom-prompt" rows="1" maxlength="4000"
+                placeholder="Message the robot assistant…" aria-label="Chat prompt"></textarea>
+              <div class="composer-bar">
+                <label class="field compact"><span>Max tokens</span>
+                  <select id="custom-max-tokens">
+                    <option value="64">64</option>
+                    <option value="128" selected>128</option>
+                    <option value="256">256</option>
+                    <option value="512">512</option>
+                  </select>
+                </label>
+                <span class="composer-hint">Enter to send · Shift+Enter for a new line</span>
+                <button class="btn primary send-btn" id="btn-custom-run" title="Run both inference modes on GPU">↑ Send</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="insight-strip">
           <div><strong>Teacher forcing</strong><span>The scripted assistant reply enters history in both modes, so prompts are byte-identical.</span></div>
-          <div><strong>Only one variable</strong><span><code>cache_prompt=false</code> vs <code>cache_prompt=true</code> on a pinned slot.</span></div>
+          <div><strong>Only one variable</strong><span><code>cache_prompt=false</code> on slot 0 vs <code>cache_prompt=true</code> on slot 1 in live mode.</span></div>
           <div><strong>No cheating baseline</strong><span>The correctness gate requires <code>cached_tokens == 0</code> on every stateless turn.</span></div>
         </div>
       </div>
@@ -220,9 +297,11 @@
             <div class="eyebrow">Benchmark workload</div>
             <h2>A coherent, deterministic robot-assistant dataset</h2>
             <p>
-              150 multi-turn conversations across ten embodied-AI domains, stored as JSONL and
-              ready for the harness. Turn lengths follow the benchmark's gamma distribution,
-              while every utterance is now natural robot dialogue instead of random filler.
+              600 multi-turn conversations and 18,600 turns across 20 embodied-AI domains,
+              stored as JSONL and ready for the harness. Turn lengths follow the benchmark's
+              gamma distribution, while every utterance is natural, topic-specific robot
+              dialogue instead of random filler. Recorded measurements cover the original
+              150-conversation core (IDs 1–150); newer sessions are available in Live GPU mode.
             </p>
           </div>
         </div>
@@ -264,7 +343,7 @@
         <div class="code-grid">
           <div class="panel code-card">
             <h3>Generate the dataset</h3>
-            <pre><code>python -m src.cli gen-data --per-length 30 --seed 42</code></pre>
+            <pre><code>python -m src.cli gen-data --per-length 120 --seed 42</code></pre>
           </div>
           <div class="panel code-card">
             <h3>Run the real benchmark</h3>
@@ -294,12 +373,12 @@ python -m src.cli plot                  # figures + summary</code></pre>
           <div class="panel method-card">
             <span class="step">02</span>
             <h3>Stateless baseline</h3>
-            <p>Requests set <code>cache_prompt=false</code> and <code>id_slot=-1</code>. llama-server drops previous KV state and re-prefills the full ChatML transcript every turn.</p>
+            <p>Requests set <code>cache_prompt=false</code> and in live mode pin <code>id_slot=0</code>. llama-server drops previous KV state and re-prefills the full ChatML transcript every turn.</p>
           </div>
           <div class="panel method-card">
             <span class="step">03</span>
             <h3>Stateful serving</h3>
-            <p>Requests set <code>cache_prompt=true</code> and pin <code>id_slot=0</code>. The server prefix-matches the previous prompt and reuses its KV-cache, prefilling only the new suffix.</p>
+            <p>Requests set <code>cache_prompt=true</code> and pin a stateful slot (slot 1 in live mode). The server prefix-matches the previous prompt and reuses its KV-cache, prefilling only the new suffix.</p>
           </div>
           <div class="panel method-card">
             <span class="step">04</span>
@@ -322,7 +401,7 @@ python -m src.cli plot                  # figures + summary</code></pre>
           <h3>Recorded setup &amp; scope</h3>
           <div class="hardware-grid">
             <div><span>Model</span><strong>Qwen2.5-1.5B-Instruct · Q4_K_M</strong></div>
-            <div><span>Server</span><strong>llama.cpp llama-server · single slot · 8192 ctx</strong></div>
+            <div><span>Server</span><strong>llama.cpp llama-server · recorded 1 slot · live demo 3 slots (8192 ctx each)</strong></div>
             <div><span>Acceleration</span><strong>Vulkan offload · NVIDIA GeForce RTX 5050 8 GB</strong></div>
             <div><span>Decoding</span><strong>greedy (temperature 0) · 32 tokens/turn</strong></div>
             <div><span>Metrics</span><strong>context / prefill / cached tokens · latency · RSS · VRAM</strong></div>

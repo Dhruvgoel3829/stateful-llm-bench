@@ -244,11 +244,245 @@ TOPICS: dict[str, dict[str, list[str]]] = {
                       "Before we move on, look at {thing} and confirm it is still accurate.",
                       "Give me an update on {thing} and say whether anything has changed since then."],
     },
+    "warehouse picking": {
+        "things": ["the pick list", "the shelf location", "the bin label", "the target tote",
+                   "the item barcode", "the pick sequence", "the aisle map", "the tote weight",
+                   "the next order line", "the packing station"],
+        "states": ["matches the stock record and is ready to pick", "is on the second shelf behind two other totes",
+                   "shows one item short of the requested quantity", "is assigned to the nearest open tote",
+                   "has a barcode that scans cleanly", "needs a second scan before it can be packed"],
+        "actions": ["I will pick the item and scan it into the target tote",
+                    "I will re-check the shelf label before removing anything",
+                    "I will flag the shortage and continue with the next order line",
+                    "I will move to the packing station once the tote is complete",
+                    "I will record the pick count in the session log"],
+        "notes": ["The aisle is clear and the floor markings are visible.",
+                  "The tote is empty and seated correctly on the cart.",
+                  "The barcode scanner returned a clean read.",
+                  "Nothing fragile is on top of the item.",
+                  "The next order line is in the same aisle."],
+        "user_short": ["Check {thing}.", "Pick status?", "Scan {thing}."],
+        "user_long": ["Please check {thing} and tell me whether it matches the order.",
+                      "Before picking, review {thing} and report any discrepancy.",
+                      "Give me an update on {thing} and explain what you will do next.",
+                      "Inspect {thing} and say whether the tote is ready to move."],
+    },
+    "inventory audit": {
+        "things": ["the cycle count", "the stock level", "the shelf tag", "the expected quantity",
+                   "the count variance", "the batch number", "the audit sheet", "the cold storage crate",
+                   "the backroom shelf", "the replenishment list"],
+        "states": ["matches the expected quantity exactly", "is short by two units after the morning count",
+                   "has one batch that is close to its expiry date", "needs a recount on the lower shelf",
+                   "is ready for supervisor sign-off", "shows a tag that does not match the system record"],
+        "actions": ["I will recount the shelf and update the audit sheet",
+                    "I will flag the variance and take a second reading",
+                    "I will move the older batch to the front of the shelf",
+                    "I will record the batch number before closing the count",
+                    "I will request a replenishment for the short item"],
+        "notes": ["The audit sheet has enough blank rows for the recount.",
+                  "The shelf is well lit and the labels are readable.",
+                  "No stock moved during the count.",
+                  "The cold storage door stayed closed throughout.",
+                  "The supervisor will review the sheet at the end of the shift."],
+        "user_short": ["Audit {thing}.", "Check {thing}.", "Count status?"],
+        "user_long": ["Please audit {thing} and tell me whether the count is accurate.",
+                      "We are closing the shift, so review {thing} and report any variance.",
+                      "Check {thing} and explain what correction you would record.",
+                      "Give me an update on {thing} and say whether it needs a recount."],
+    },
+    "quality inspection": {
+        "things": ["the inspection sample", "the surface finish", "the weld seam", "the label alignment",
+                   "the scratch check", "the packaging seal", "the thickness reading", "the reject bin",
+                   "the quality checklist", "the barcode print"],
+        "states": ["passes the visual check with no visible defects", "shows a small scratch near the corner",
+                   "has a seal that looks slightly uneven", "matches the reference sample within tolerance",
+                   "needs a closer look under the inspection light", "fails the thickness limit by a small margin"],
+        "actions": ["I will mark the sample as passing and move it to the next station",
+                    "I will hold the item and inspect it under the bright light",
+                    "I will place the defective part in the reject bin",
+                    "I will re-measure the thickness before recording the result",
+                    "I will note the finding on the quality checklist"],
+        "notes": ["The inspection light is on and the lens is clean.",
+                  "The reference sample is sitting beside the station.",
+                  "The reject bin has been emptied this shift.",
+                  "The checklist has a field for the measured value.",
+                  "The next sample is already waiting on the tray."],
+        "user_short": ["Inspect {thing}.", "Quality status?", "Check {thing}."],
+        "user_long": ["Please inspect {thing} and tell me whether it passes the quality check.",
+                      "Before packing, review {thing} and report any visible defect.",
+                      "Check {thing} against the reference and explain your decision.",
+                      "Give me an update on {thing} and say whether it should be rejected."],
+    },
+    "delivery handoff": {
+        "things": ["the delivery docket", "the parcel label", "the recipient list", "the loading bay",
+                   "the handover window", "the signature pad", "the route sheet", "the secure tote",
+                   "the receiving door", "the proof-of-delivery photo"],
+        "states": ["is ready for the courier to collect", "shows the parcel label matches the docket",
+                   "is waiting for a signature at the front desk", "has one parcel that was left off the cart",
+                   "is confirmed by the recipient", "needs a photo before the handover is closed"],
+        "actions": ["I will scan the docket and hand the parcel to the courier",
+                    "I will take a proof-of-delivery photo before leaving",
+                    "I will ask the recipient to confirm the package count",
+                    "I will return the unsigned item to the secure tote",
+                    "I will update the handover status in the session log"],
+        "notes": ["The loading bay is clear for the next vehicle.",
+                  "The recipient is expected at the front desk in a few minutes.",
+                  "The secure tote is locked and attached to the cart.",
+                  "The signature pad is charged and connected.",
+                  "Nothing else is due at this stop."],
+        "user_short": ["Check {thing}.", "Handover status?", "Confirm {thing}."],
+        "user_long": ["Please check {thing} and tell me whether the handover can proceed.",
+                      "The courier is waiting, so review {thing} and confirm it is ready.",
+                      "Before leaving, inspect {thing} and explain what still needs to be done.",
+                      "Give me an update on {thing} and say whether the recipient has confirmed."],
+    },
+    "charging dock": {
+        "things": ["the charging dock", "the contact pins", "the charge cable", "the dock indicator",
+                   "the connector latch", "the charging schedule", "the dock lock", "the power supply",
+                   "the battery coolant line", "the dock alignment camera"],
+        "states": ["is aligned and ready to accept the robot", "shows a solid green charging light",
+                   "has a pin that needs a quick wipe", "is waiting for the robot to reverse into place",
+                   "is locked and drawing the expected current", "needs the cable checked before the next session"],
+        "actions": ["I will reverse onto the dock and confirm the latch engages",
+                    "I will wipe the contacts and retry the connection",
+                    "I will leave the robot charging until the scheduled departure",
+                    "I will check the cable and report any loose connector",
+                    "I will record the charge start time in the session log"],
+        "notes": ["The floor markings around the dock are unobstructed.",
+                  "The dock is inside the restricted charging zone.",
+                  "The cable strain relief looks intact.",
+                  "The schedule has a gap before the next task.",
+                  "No warning light is visible on the power supply."],
+        "user_short": ["Check {thing}.", "Dock status?", "Inspect {thing}."],
+        "user_long": ["Please check {thing} and tell me whether the robot can dock safely.",
+                      "Before charging, review {thing} and report any alignment problem.",
+                      "Inspect {thing} and explain what you will do if the light stays red.",
+                      "Give me an update on {thing} and say whether the robot is drawing power."],
+    },
+    "fleet coordination": {
+        "things": ["the fleet schedule", "the shared aisle", "the robot queue", "the zone reservation",
+                   "the dispatch board", "the corridor priority", "the lift call", "the task allocation",
+                   "the nearby robot", "the traffic rule"],
+        "states": ["has two robots waiting near the same junction", "shows an open zone on the east side",
+                   "gives the urgent delivery first use of the lift", "needs one task reassigned to avoid a conflict",
+                   "is clear for the current robot to proceed", "has a reservation that expires in two minutes"],
+        "actions": ["I will hold at the junction until the other robot passes",
+                    "I will request the open zone and continue with my task",
+                    "I will wait for the dispatch board to update before moving",
+                    "I will yield the lift and take the longer route",
+                    "I will report my position to the fleet coordinator"],
+        "notes": ["The corridor is wide enough for one robot at a time.",
+                  "The other robot's indicator shows it is moving.",
+                  "The dispatch board updates every few seconds.",
+                  "No person is in the shared aisle.",
+                  "The urgent delivery is still inside its time window."],
+        "user_short": ["Check {thing}.", "Fleet status?", "Review {thing}."],
+        "user_long": ["Please check {thing} and tell me whether it is safe to move now.",
+                      "We are close to another robot, so review {thing} and explain the priority.",
+                      "Before entering the junction, check {thing} and say who should go first.",
+                      "Give me an update on {thing} and report any schedule conflict."],
+    },
+    "safety compliance": {
+        "things": ["the safety checklist", "the emergency stop", "the speed limit", "the guarded zone",
+                   "the operator badge", "the warning beacon", "the protective bumper", "the risk assessment",
+                   "the lockout tag", "the incident log"],
+        "states": ["passes the pre-shift safety check", "is in place and tested", "shows the zone is clear of people",
+                   "limits motion to the reduced speed setting", "needs a supervisor signature before use",
+                   "has one item that was not signed off yesterday"],
+        "actions": ["I will complete the remaining checklist item before starting",
+                    "I will test the emergency stop and continue if it responds",
+                    "I will keep the robot out of the guarded zone until it is clear",
+                    "I will log the finding and request supervisor review",
+                    "I will reduce speed while the beacon is active"],
+        "notes": ["The pre-shift briefing has already taken place.",
+                  "The guarded zone is marked on the floor.",
+                  "The supervisor is on site for the next hour.",
+                  "The emergency stop was tested at the start of the shift.",
+                  "No incident was reported during the previous shift."],
+        "user_short": ["Check {thing}.", "Safety status?", "Verify {thing}."],
+        "user_long": ["Please check {thing} and tell me whether it is safe to begin work.",
+                      "Before starting the shift, review {thing} and report any missing sign-off.",
+                      "Verify {thing} and explain what you will do if it fails the check.",
+                      "Give me an update on {thing} and say whether the zone is clear."],
+    },
+    "maintenance log": {
+        "things": ["the maintenance ticket", "the service interval", "the lubrication record",
+                   "the wheel wear reading", "the belt tension", "the last repair note",
+                   "the spare parts list", "the technician schedule", "the fault history",
+                   "the replacement filter"],
+        "states": ["is due in about twenty operating hours", "was completed during the last service",
+                   "shows the front wheel is close to the wear limit", "needs a replacement part from the cabinet",
+                   "is waiting for a technician to confirm the repair", "has no open faults since the last inspection"],
+        "actions": ["I will open a maintenance ticket and pause heavy tasks",
+                    "I will note the wear reading and order the spare part",
+                    "I will continue the shift but keep the speed reduced",
+                    "I will ask the technician to inspect it before the next run",
+                    "I will update the service record once the work is done"],
+        "notes": ["The spare parts cabinet is accessible during this shift.",
+                  "The technician is scheduled to visit later today.",
+                  "The robot has completed the expected number of cycles.",
+                  "No warning light is active on the drive unit.",
+                  "The last service note was signed and filed."],
+        "user_short": ["Check {thing}.", "Maintenance status?", "Review {thing}."],
+        "user_long": ["Please review {thing} and tell me whether the robot needs service now.",
+                      "Before the next shift, check {thing} and report any worn part.",
+                      "Inspect {thing} and explain what maintenance action you recommend.",
+                      "Give me an update on {thing} and say whether the part should be replaced."],
+    },
+    "localization": {
+        "things": ["the current pose estimate", "the localization map", "the fiducial marker",
+                   "the odometry drift", "the scan matching result", "the charging dock pose",
+                   "the saved waypoint", "the reference beacon", "the map origin", "the heading estimate"],
+        "states": ["matches the saved map within a few centimetres", "shows the robot is near the corridor marker",
+                   "has drifted slightly since the last turn", "is still waiting for the map to update",
+                   "places the robot at the expected doorway", "needs one more scan to resolve the heading"],
+        "actions": ["I will re-localize using the nearest fiducial marker",
+                    "I will compare the scan with the saved map and correct the pose",
+                    "I will slow down until the pose estimate settles",
+                    "I will reset the local map origin and retry the match",
+                    "I will save the corrected waypoint in the session log"],
+        "notes": ["The marker is visible from the current position.",
+                  "The map matches the corridor layout after the recent update.",
+                  "The lidar scan is stable and not noisy.",
+                  "The robot is stationary while the estimate is checked.",
+                  "The saved waypoint is close to the charging dock."],
+        "user_short": ["Check {thing}.", "Localization status?", "Verify {thing}."],
+        "user_long": ["Please check {thing} and tell me whether the robot knows where it is.",
+                      "Before turning, review {thing} and report any drift.",
+                      "Inspect {thing} and explain how you would correct the pose.",
+                      "Give me an update on {thing} and say whether the marker is visible."],
+    },
+    "speech interface": {
+        "things": ["the voice command", "the speech transcript", "the wake word", "the microphone level",
+                   "the language setting", "the confirmation prompt", "the noise profile", "the speaker volume",
+                   "the phonetic match", "the last clarification"],
+        "states": ["was transcribed correctly with high confidence", "picked up background noise from the fan",
+                   "needs confirmation before the robot acts", "matches the expected command phrase",
+                   "sounds quieter than the usual speaking level", "contains a word the recognizer is unsure about"],
+        "actions": ["I will read the transcript back and ask you to confirm",
+                    "I will lower the threshold and listen once more",
+                    "I will ignore the noisy fragment and wait for a clear command",
+                    "I will increase the microphone gain slightly and retry",
+                    "I will log the final recognised command in the session record"],
+        "notes": ["The room is quieter than during the previous shift.",
+                  "The microphone array is pointed toward the operator.",
+                  "The last response was spoken at a normal volume.",
+                  "The wake word was detected on the first attempt.",
+                  "The interface language is set to English."],
+        "user_short": ["Check {thing}.", "Voice status?", "Verify {thing}."],
+        "user_long": ["Please check {thing} and tell me whether the command was understood.",
+                      "I just spoke to the robot, so review {thing} and report any mismatch.",
+                      "Inspect {thing} and explain what you will ask me to confirm.",
+                      "Give me an update on {thing} and say whether the background noise caused a problem."],
+    },
 }
 
 FILLER_CONNECTORS = ["Please also note that", "For context,", "As a reminder,", "After that,",
                      "Before continuing,", "One more detail:"]
 LENGTHS = [5, 10, 20, 40, 80]
+LEGACY_TOPIC_COUNT = 10
+LEGACY_PER_LENGTH = 30
+DEFAULT_PER_LENGTH = 120
 WORDS_PER_TOKEN = 0.75
 
 
@@ -305,7 +539,43 @@ def _extras(rng: random.Random, bank: dict[str, list[str]]) -> list[str]:
     return pool
 
 
-def generate(lengths=LENGTHS, per_length: int = 30, seed: int = 42) -> list[dict]:
+def _make_conversation(cid: int, topic: str, n_turns: int,
+                       rng: random.Random, nrng: np.random.Generator) -> dict:
+    bank = TOPICS[topic]
+    turns = []
+    recent: list[tuple[str, str]] = []
+    for t_idx in range(n_turns):
+        u = max(4, int(nrng.gamma(3.0, 6.0)))
+        a = max(8, int(nrng.gamma(4.0, 12.0)))
+        thing = rng.choice(bank["things"])
+        if recent and rng.random() < 0.18:
+            thing = recent[-1][0] if rng.random() < 0.5 else rng.choice(bank["things"])
+        state = rng.choice(bank["states"])
+        action = rng.choice(bank["actions"])
+        user_tpl = rng.choice(bank["user_short"] if u < 10 else bank["user_long"])
+        if t_idx > 0 and rng.random() < 0.12:
+            prev_thing, _ = recent[-1]
+            user_tpl = rng.choice([
+                "Earlier you checked {thing}; now check {thing2}.",
+                "Following up on {thing2}, compare it with what you stored for {thing}.",
+            ]).format(thing=prev_thing, thing2=thing).replace("{thing2}", thing)
+        user_text = _compose(rng, topic, user_tpl, thing, state, action,
+                             _extras(rng, bank), max(3, round(u * WORDS_PER_TOKEN)), "user")
+        asst_tpl = rng.choice(["", "", "reply"])
+        assistant_text = _compose(rng, topic, asst_tpl, thing, state, action,
+                                  _extras(rng, bank), max(4, round(a * WORDS_PER_TOKEN)),
+                                  "assistant")
+        if t_idx > 0 and rng.random() < 0.15:
+            prev_thing, _ = recent[-1]
+            assistant_text = (_cap(f"From the session log, I still have the record for {prev_thing}. ")
+                              + assistant_text)
+        turns.append({"user": user_text, "assistant": assistant_text,
+                      "user_tokens_target": u, "assistant_tokens_target": a})
+        recent.append((thing, assistant_text))
+    return {"conversation_id": cid, "topic": topic, "target_length": n_turns, "turns": turns}
+
+
+def _generate_simple(lengths: list[int], per_length: int, seed: int) -> list[dict]:
     rng, nrng = random.Random(seed), np.random.default_rng(seed)
     convos, cid = [], 0
     topic_names = list(TOPICS)
@@ -313,41 +583,55 @@ def generate(lengths=LENGTHS, per_length: int = 30, seed: int = 42) -> list[dict
         for _ in range(per_length):
             cid += 1
             topic = topic_names[(cid - 1) % len(topic_names)] if seed == 42 else rng.choice(topic_names)
-            bank = TOPICS[topic]
-            turns = []
-            recent: list[tuple[str, str]] = []
-            for t_idx in range(n_turns):
-                u = max(4, int(nrng.gamma(3.0, 6.0)))
-                a = max(8, int(nrng.gamma(4.0, 12.0)))
-                thing = rng.choice(bank["things"])
-                if recent and rng.random() < 0.18:
-                    thing = recent[-1][0] if rng.random() < 0.5 else rng.choice(bank["things"])
-                state = rng.choice(bank["states"])
-                action = rng.choice(bank["actions"])
-                user_tpl = rng.choice(bank["user_short"] if u < 10 else bank["user_long"])
-                if t_idx > 0 and rng.random() < 0.12:
-                    prev_thing, _ = recent[-1]
-                    user_tpl = rng.choice([
-                        "Earlier you checked {thing}; now check {thing2}.",
-                        "Following up on {thing2}, compare it with what you stored for {thing}.",
-                    ]).format(thing=prev_thing, thing2=thing).replace("{thing2}", thing)
-                    # Templates above already contain {thing2}; ensure safe formatting.
-                user_text = _compose(rng, topic, user_tpl, thing, state, action,
-                                     _extras(rng, bank), max(3, round(u * WORDS_PER_TOKEN)), "user")
-                asst_tpl = rng.choice(["", "", "reply"])
-                assistant_text = _compose(rng, topic, asst_tpl, thing, state, action,
-                                          _extras(rng, bank), max(4, round(a * WORDS_PER_TOKEN)),
-                                          "assistant")
-                if t_idx > 0 and rng.random() < 0.15:
-                    prev_thing, _ = recent[-1]
-                    assistant_text = (_cap(f"From the session log, I still have the record for {prev_thing}. ")
-                                      + assistant_text)
-                turns.append({"user": user_text, "assistant": assistant_text,
-                              "user_tokens_target": u, "assistant_tokens_target": a})
-                recent.append((thing, assistant_text))
-            convos.append({"conversation_id": cid, "topic": topic, "target_length": n_turns, "turns": turns})
+            convos.append(_make_conversation(cid, topic, n_turns, rng, nrng))
     return convos
 
+
+def _generate_expanded(per_length: int, seed: int) -> list[dict]:
+    if per_length < LEGACY_PER_LENGTH:
+        raise ValueError(f"per_length must be >= {LEGACY_PER_LENGTH}")
+    rng, nrng = random.Random(seed), np.random.default_rng(seed)
+    legacy_topics = list(TOPICS)[:LEGACY_TOPIC_COUNT]
+    all_topics = list(TOPICS)
+    convos, cid = [], 0
+    for n_turns in LENGTHS:
+        for _ in range(LEGACY_PER_LENGTH):
+            cid += 1
+            topic = (legacy_topics[(cid - 1) % len(legacy_topics)]
+                     if seed == 42 else rng.choice(legacy_topics))
+            convos.append(_make_conversation(cid, topic, n_turns, rng, nrng))
+    extra = per_length - LEGACY_PER_LENGTH
+    if extra <= 0:
+        return convos
+    if extra >= 50 and (extra - 30) % 20 == 0:
+        x = (extra - 30) // 20
+        new_topics = all_topics[LEGACY_TOPIC_COUNT:]
+        cycle = legacy_topics * x + [t for t in new_topics for _ in range(x + 3)]
+    else:
+        cycle = legacy_topics + all_topics[LEGACY_TOPIC_COUNT:]
+    for n_turns in LENGTHS:
+        for j in range(extra):
+            cid += 1
+            topic = cycle[j % len(cycle)]
+            convos.append(_make_conversation(cid, topic, n_turns, rng, nrng))
+    return convos
+
+
+def generate(lengths: list[int] | None = None, per_length: int | None = None,
+             seed: int = 42) -> list[dict]:
+    """Generate the expanded default corpus, or a simple subset when lengths is given.
+
+    The default dataset keeps conversation IDs 1-150 byte-identical to the original seed-42
+    corpus so the recorded benchmark run still aligns with those IDs; new conversations start
+    at ID 151. With per_length=120 the corpus has 600 conversations / 18,600 turns across 20
+    balanced topics and five lengths.
+    """
+    if lengths is not None:
+        return _generate_simple(list(lengths), per_length if per_length is not None else LEGACY_PER_LENGTH, seed)
+    per = DEFAULT_PER_LENGTH if per_length is None else per_length
+    if per < LEGACY_PER_LENGTH:
+        return _generate_simple(list(LENGTHS), per, seed)
+    return _generate_expanded(per, seed)
 
 def save(convos: list[dict], path: str | Path) -> None:
     path = Path(path)

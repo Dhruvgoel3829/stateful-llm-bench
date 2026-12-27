@@ -65,7 +65,7 @@ def cmd_verify(args):
 def cmd_run(args):
     backend = make_backend(args)
     if not DATA.exists():
-        cmd_gen(argparse.Namespace(per_length=args.per_length, seed=42))
+        cmd_gen(argparse.Namespace(per_length=cg.DEFAULT_PER_LENGTH, seed=42))
     convos = [c for c in cg.load(DATA) if c["target_length"] in args.lengths]
     per = {}
     for c in convos:
@@ -95,7 +95,7 @@ def main():
         p.add_argument("--pid", type=int, default=None, help="llama-server PID for RSS (auto-detected)")
         p.add_argument("--n-predict", type=int, default=32)
 
-    g = sub.add_parser("gen-data"); g.add_argument("--per-length", type=int, default=30)
+    g = sub.add_parser("gen-data"); g.add_argument("--per-length", type=int, default=cg.DEFAULT_PER_LENGTH)
     g.add_argument("--seed", type=int, default=42); g.set_defaults(fn=cmd_gen)
     v = sub.add_parser("verify"); common(v); v.set_defaults(fn=cmd_verify)
     r = sub.add_parser("run"); common(r)

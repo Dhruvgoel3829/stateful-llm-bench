@@ -32,10 +32,12 @@ class QwenBackend:
     name = "qwen-llamacpp"
 
     def __init__(self, base_url: str = "http://127.0.0.1:8080", n_predict: int = 32,
-                 server_pid: int | None = None, slot: int = 0, timeout: float = 600):
+                 server_pid: int | None = None, slot: int = 0, timeout: float = 600,
+                 stateless_slot: int = -1):
         self.url = base_url.rstrip("/")
         self.n_predict = n_predict
         self.slot = slot
+        self.stateless_slot = stateless_slot
         self.timeout = timeout
         self.pid = server_pid or find_server_pid("llama-server")
         self.sessions: dict[str, dict] = {}
@@ -51,9 +53,9 @@ class QwenBackend:
         # llama-server version-specific response fields.
         return len(self._post("/tokenize", {"content": text})["tokens"])
 
-    def _erase_slot(self) -> None:
+    def _erase_slot(self, slot: int | None = None) -> None:
         try:  # best effort: give every stateful session a cold cache on turn 1
-            requests.post(f"{self.url}/slots/{self.slot}?action=erase", timeout=30)
+            requests.post(f"{self.url}/slots/{self.slot if slot is None else slot}?action=erase", timeout=30)
         except requests.RequestException:
             pass
 
@@ -69,14 +71,21 @@ class QwenBackend:
         self.sessions[session_id] = {"mode": mode, "history": []}
         self._erase_slot()
 
-    def send_turn(self, session_id: str, user_text: str, scripted_reply: str) -> TurnResult:
-        s = self.sessions[session_id]
-        prompt = chatml(s["history"], user_text)
-        stateful = s["mode"] == "stateful"
+    def complete_prompt(self, prompt: str, stateful: bool, n_predict: int | None = None,
+                        slot: int | None = None) -> TurnResult:
+        """Run one explicit ChatML prompt on the stateless or stateful slot.
+
+        Does not read or mutate any session history (used for live custom prompts/tests).
+        ``slot`` overrides the default stateful/stateless slot pinning (e.g. custom chat slot 2).
+        """
+        if slot is not None:
+            id_slot = slot
+        else:
+            id_slot = self.slot if stateful else self.stateless_slot
         payload = {
-            "prompt": prompt, "n_predict": self.n_predict, "temperature": 0.0,
-            "cache_prompt": stateful, "stream": False,
-            "id_slot": self.slot if stateful else -1,
+            "prompt": prompt, "n_predict": self.n_predict if n_predict is None else int(n_predict),
+            "temperature": 0.0, "cache_prompt": stateful, "stream": False,
+            "id_slot": id_slot,
         }
         with PeakRSS(self.pid) as mem, PeakGPU(self.pid) as gmem:
             t0 = time.perf_counter()
@@ -91,15 +100,20 @@ class QwenBackend:
             evaluated = data.get("tokens_evaluated", context_tokens)
             cached = int(data.get("tokens_cached", 0)) if stateful else 0
             prefill = max(0, evaluated - cached) if stateful else evaluated
-        s["history"] += [("user", user_text), ("assistant", scripted_reply)]
         return TurnResult(
             response_text=data.get("content", ""), latency_ms=latency_ms,
             prompt_ms=float(tm.get("prompt_ms", 0.0)), gen_ms=float(tm.get("predicted_ms", 0.0)),
             prefill_tokens=int(prefill), cached_tokens=int(cached), context_tokens=context_tokens,
             tokens_generated=int(tm.get("predicted_n", data.get("tokens_predicted", 0))),
-            peak_memory_mb=mem.peak_mb, mode=s["mode"], backend=self.name,
-            gpu_memory_mb=gmem.peak_mb,
+            peak_memory_mb=mem.peak_mb, mode="stateful" if stateful else "stateless",
+            backend=self.name, gpu_memory_mb=gmem.peak_mb,
         )
+
+    def send_turn(self, session_id: str, user_text: str, scripted_reply: str) -> TurnResult:
+        s = self.sessions[session_id]
+        result = self.complete_prompt(chatml(s["history"], user_text), s["mode"] == "stateful")
+        s["history"] += [("user", user_text), ("assistant", scripted_reply)]
+        return result
 
     def close_session(self, session_id: str) -> None:
         self.sessions.pop(session_id, None)

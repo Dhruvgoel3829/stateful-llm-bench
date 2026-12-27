@@ -40,6 +40,70 @@ def test_qwen_backend_stateless_vs_stateful_against_fake_server():
         srv.shutdown(); State.slots.clear()
 
 
+def test_live_slot_pinning_keeps_stateless_and_stateful_caches_separate():
+    srv = start(18081)
+    try:
+        b = QwenBackend("http://127.0.0.1:18081", n_predict=8, server_pid=None,
+                        slot=1, stateless_slot=0)
+        b.start_session("sl", "stateless")
+        b.start_session("sf", "stateful")
+        sl, sf = [], []
+        for t in CONVO["turns"][:5]:
+            sl.append(b.send_turn("sl", t["user"], t["assistant"]))
+            sf.append(b.send_turn("sf", t["user"], t["assistant"]))
+        assert all(r.cached_tokens == 0 for r in sl)
+        assert sl[-1].prefill_tokens == sl[-1].context_tokens
+        assert sf[-1].cached_tokens > 0
+        assert sf[-1].prefill_tokens < 0.25 * sl[-1].prefill_tokens
+        assert 0 in State.slots and 1 in State.slots   # stateless pinned to slot 0, stateful slot 1
+        b.close_session("sl")
+        b.close_session("sf")
+    finally:
+        srv.shutdown(); State.slots.clear()
+
+
+def test_complete_prompt_does_not_mutate_session_history():
+    srv = start(18082)
+    try:
+        b = QwenBackend("http://127.0.0.1:18082", n_predict=8, server_pid=None,
+                        slot=1, stateless_slot=0)
+        b.start_session("s", "stateful")
+        b.send_turn("s", CONVO["turns"][0]["user"], CONVO["turns"][0]["assistant"])
+        before = list(b.sessions["s"]["history"])
+        prompt = chatml(before, "custom question")
+        r_sl = b.complete_prompt(prompt, stateful=False, n_predict=12)
+        r_sf = b.complete_prompt(prompt, stateful=True, n_predict=12)
+        assert b.sessions["s"]["history"] == before
+        assert r_sl.mode == "stateless" and r_sf.mode == "stateful"
+        assert r_sl.tokens_generated == 12 and r_sf.tokens_generated == 12
+        assert r_sl.cached_tokens == 0
+        assert r_sf.cached_tokens > 0
+        # Custom chat uses dedicated stateful slot 2; stateless uses slot 0.
+        r_custom = b.complete_prompt(prompt, stateful=True, n_predict=8, slot=2)
+        assert r_custom.cached_tokens == 0       # slot 2 starts cold
+        assert 2 in State.slots
+        r_custom2 = b.complete_prompt(prompt + " follow up", stateful=True, n_predict=8, slot=2)
+        assert r_custom2.cached_tokens > 0       # slot 2 keeps its own custom cache
+        assert 1 in State.slots                  # dataset stateful slot not touched by custom slot
+    finally:
+        srv.shutdown(); State.slots.clear()
+
+
+def test_answer_comparison_metrics_and_diff():
+    from web.app import compare_answers
+    same = compare_answers("The route is clear.", "The route is clear.")
+    assert same["identical"] is True
+    assert same["similarity_pct"] == 100.0
+    assert same["token_jaccard_pct"] == 100.0
+    assert all(seg["type"] == "equal" for seg in same["diff"])
+
+    diff = compare_answers("The route is clear.", "The charging dock is busy.")
+    assert diff["identical"] is False
+    assert diff["same_ignoring_case_whitespace"] is False
+    assert 0.0 <= diff["similarity_pct"] < 100.0
+    assert any(seg["type"] != "equal" for seg in diff["diff"])
+
+
 def test_runner_writes_expected_rows(tmp_path):
     convos = cg.generate(lengths=[5], per_length=2)
     out = runner.run(MockBackend(), convos, reps=2, out_dir=tmp_path, progress=lambda *_: None)
@@ -80,11 +144,14 @@ def test_runner_interleaves_modes_and_shuffles_lengths(tmp_path):
 
 
 def test_dataset_is_coherent_robot_dialogues():
+    from collections import Counter
     convos = cg.load("data/conversations/conversations.jsonl")
-    assert len(convos) == 150
-    assert sum(len(c["turns"]) for c in convos) == 4650
-    assert sorted({c["target_length"] for c in convos}) == [5, 10, 20, 40, 80]
-    assert len({c["topic"] for c in convos}) == 10
+    assert len(convos) == 600
+    assert [c["conversation_id"] for c in convos] == list(range(1, 601))
+    assert sum(len(c["turns"]) for c in convos) == 18600
+    assert dict(sorted(Counter(c["target_length"] for c in convos).items())) == {5: 120, 10: 120, 20: 120, 40: 120, 80: 120}
+    assert len({c["topic"] for c in convos}) == 20
+    assert set(Counter(c["topic"] for c in convos).values()) == {30}
     for c in convos:
         for t in c["turns"]:
             assert t["user"].strip() and t["assistant"].strip()
@@ -99,7 +166,19 @@ def test_demo_overview_and_conversation_payload():
     assert o["stateless_cached_tokens"] == 0
     assert o["prefill_reduction_pct"] > 90
     assert any(x["length"] == 80 and x["speedup"] > 2 for x in o["by_length"])
+    assert o["dataset"]["conversations"] == 600
+    assert o["dataset"]["turns"] == 18600
+    assert o["dataset"]["recorded_conversations"] == 150
+    assert o["dataset"]["recorded_turns"] == 4650
     payload = demo._conversation_payload(121)
+    assert payload["recorded"] is True
     assert payload["target_length"] == 80
     assert len(payload["turns"]) == 80
     assert all("stateless" in t and "stateful" in t for t in payload["turns"])
+    live_only = demo._conversation_payload(151)
+    assert live_only["recorded"] is False
+    assert len(live_only["turns"]) == 5
+    assert all("stateless" not in t and "stateful" not in t for t in live_only["turns"])
+    listed = demo._conversations_list()
+    assert len(listed) == 600
+    assert sum(c["recorded"] for c in listed) == 150
