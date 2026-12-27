@@ -1,0 +1,19 @@
+# Python / tooling
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Large local artifacts (downloaded/built, not source)
+stateful-llm-bench/models/
+stateful-llm-bench/third_party/
+stateful-llm-bench/results/runs/mock_*
+
+# Unrelated course files kept only on disk (not part of this NLP repo)
+mini_project_2.docx
+mini_project_3.docx
+mini_project_3.odt
+
+# Local editor / OS noise
+.vscode/
+.DS_Store

@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>stateful-llm-bench · Stateless vs Stateful multi-turn inference</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="#overview"><span class="brand-mark">S</span> stateful-llm-bench</a>
+      <nav class="nav">
+        <a href="#overview">Overview</a>
+        <a href="#replay">Live replay</a>
+        <a href="#results">Results</a>
+        <a href="#dataset">Dataset</a>
+        <a href="#method">Method</a>
+      </nav>
+      <span class="pill" id="run-pill">Qwen2.5-1.5B · llama.cpp · Vulkan</span>
+    </div>
+  </header>
+
+  <main>
+    <section id="overview" class="hero">
+      <div class="wrap">
+        <div class="eyebrow">NLP mini project · Multi-turn LLM serving benchmark</div>
+        <h1>Stop re-reading the whole conversation.</h1>
+        <p class="lede">
+          A local assistant should remember its session. This benchmark measures how much
+          compute is wasted when a stateless server re-prefills the entire chat history on
+          every turn, and how much disappears when the KV-cache is kept alive between turns.
+        </p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#replay">▶ Try the live replay</a>
+          <a class="btn" href="#results">See measured results</a>
+          <a class="btn" href="#dataset">Explore the dataset</a>
+        </div>
+        <div id="kpi-grid" class="kpi-grid"></div>
+        <p class="fineprint" id="run-meta">Loading recorded run…</p>
+      </div>
+    </section>
+
+    <section id="replay" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Interactive demo</div>
+            <h2>Watch the waste disappear, turn by turn</h2>
+            <p>
+              Pick a conversation from the dataset and play it back using the real per-turn
+              measurements from the GPU run. Both modes send byte-identical ChatML prompts;
+              only the server-side cache policy changes.
+            </p>
+          </div>
+        </div>
+
+        <div class="replay-toolbar panel">
+          <label class="field">
+            <span>Conversation</span>
+            <select id="conversation-select"></select>
+          </label>
+          <div class="play-controls">
+            <button class="btn small" id="btn-restart" title="Restart">↺</button>
+            <button class="btn small" id="btn-prev" title="Previous turn">‹</button>
+            <button class="btn primary small" id="btn-play">▶ Play</button>
+            <button class="btn small" id="btn-next" title="Next turn">›</button>
+            <label class="field compact">
+              <span>Speed</span>
+              <select id="speed-select">
+                <option value="900">0.5×</option>
+                <option value="500" selected>1×</option>
+                <option value="220">2×</option>
+                <option value="90">5×</option>
+              </select>
+            </label>
+          </div>
+          <div class="replay-progress">
+            <div class="progress-label"><span id="turn-label">Turn 1 / 80</span><span id="turn-topic"></span></div>
+            <div class="progress-track"><div class="progress-fill" id="turn-progress"></div></div>
+          </div>
+        </div>
+
+        <div class="replay-grid">
+          <div class="panel chat-panel">
+            <div class="panel-head">
+              <h3>Conversation transcript</h3>
+              <span class="tag">scripted replies · teacher-forced</span>
+            </div>
+            <div class="chat-scroll" id="chat-scroll"></div>
+          </div>
+
+          <div class="replay-side">
+            <div class="race-grid" id="race-grid">
+              <div class="race-card stateless" id="card-stateless">
+                <div class="race-head"><span class="dot"></span><h3>Stateless</h3><span class="race-badge">re-prefills everything</span></div>
+                <div class="race-latency"><span id="sl-latency">—</span><small>ms this turn</small></div>
+                <div class="metric-row"><span>Context</span><strong id="sl-context">—</strong></div>
+                <div class="metric-row"><span>Freshly prefilled</span><strong id="sl-prefill">—</strong></div>
+                <div class="metric-row"><span>Reused from cache</span><strong id="sl-cached">—</strong></div>
+                <div class="bar-track"><div class="bar-fill" id="sl-bar"></div></div>
+                <div class="metric-row total"><span>Cumulative</span><strong id="sl-cum">—</strong></div>
+              </div>
+              <div class="race-card stateful" id="card-stateful">
+                <div class="race-head"><span class="dot"></span><h3>Stateful</h3><span class="race-badge">KV-cache reused</span></div>
+                <div class="race-latency"><span id="sf-latency">—</span><small>ms this turn</small></div>
+                <div class="metric-row"><span>Context</span><strong id="sf-context">—</strong></div>
+                <div class="metric-row"><span>Freshly prefilled</span><strong id="sf-prefill">—</strong></div>
+                <div class="metric-row"><span>Reused from cache</span><strong id="sf-cached">—</strong></div>
+                <div class="bar-track"><div class="bar-fill" id="sf-bar"></div></div>
+                <div class="metric-row total"><span>Cumulative</span><strong id="sf-cum">—</strong></div>
+              </div>
+            </div>
+
+            <div class="callout" id="replay-callout">Loading conversation…</div>
+
+            <div class="panel charts-panel">
+              <div class="panel-head">
+                <h3>Measured progress</h3>
+                <span class="tag" id="replay-session-tag">rep 1</span>
+              </div>
+              <div class="mini-charts">
+                <div>
+                  <div class="mini-title">Cumulative session time (s)</div>
+                  <div id="chart-cumulative" class="svg-host"></div>
+                </div>
+                <div>
+                  <div class="mini-title">Per-turn latency (ms)</div>
+                  <div id="chart-latency" class="svg-host"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="insight-strip">
+          <div><strong>Teacher forcing</strong><span>The scripted assistant reply enters history in both modes, so prompts are byte-identical.</span></div>
+          <div><strong>Only one variable</strong><span><code>cache_prompt=false</code> vs <code>cache_prompt=true</code> on a pinned slot.</span></div>
+          <div><strong>No cheating baseline</strong><span>The correctness gate requires <code>cached_tokens == 0</code> on every stateless turn.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="results" class="section alt">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Measured achievements</div>
+            <h2>Prefill work grows with context; stateful serving stays nearly flat</h2>
+            <p id="results-sub">
+              Per-turn latency and freshly prefilled tokens versus context length, with 95%
+              bootstrap confidence intervals clustered by conversation.
+            </p>
+          </div>
+        </div>
+
+        <div class="chart-grid">
+          <div class="panel chart-card">
+            <div class="panel-head">
+              <h3>Latency vs. context length</h3>
+              <span class="legend"><i class="sw stateless"></i>stateless <i class="sw stateful"></i>stateful</span>
+            </div>
+            <div id="chart-latency-ctx" class="svg-host big"></div>
+          </div>
+          <div class="panel chart-card">
+            <div class="panel-head">
+              <h3>Prefill work per turn</h3>
+              <span class="legend"><i class="sw stateless"></i>stateless <i class="sw stateful"></i>stateful <i class="sw dashed"></i>full prompt</span>
+            </div>
+            <div id="chart-prefill-ctx" class="svg-host big"></div>
+          </div>
+          <div class="panel chart-card wide">
+            <div class="panel-head">
+              <h3>Total time to finish a conversation</h3>
+              <span class="legend"><i class="sw stateless"></i>stateless <i class="sw stateful"></i>stateful</span>
+            </div>
+            <div id="chart-total-time" class="svg-host big"></div>
+          </div>
+        </div>
+
+        <div class="table-panel panel">
+          <div class="panel-head">
+            <h3>Per-context-bin summary (from the paired run)</h3>
+            <span class="tag">paired bootstrap · conversations as clusters</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table" id="bin-table">
+              <thead>
+                <tr>
+                  <th>Context bin (tok)</th>
+                  <th>Conversations</th>
+                  <th>Stateless ms</th>
+                  <th>Stateful ms</th>
+                  <th>Ratio [95% CI]</th>
+                  <th>Stateless prefill</th>
+                  <th>Stateful prefill</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <h3 class="subhead">Publication-style diagnostic figures</h3>
+        <div class="figure-gallery">
+          <figure><img src="/figures/fig_latency_ci.png" alt="Per-turn latency vs context with 95% CI"><figcaption>Per-turn latency with 95% CI</figcaption></figure>
+          <figure><img src="/figures/fig_speedup.png" alt="Latency ratio and prefill work"><figcaption>Latency ratio and prefill work</figcaption></figure>
+          <figure><img src="/figures/fig_decomposition.png" alt="Latency decomposition into prefill, generation, overhead"><figcaption>Where the latency goes</figcaption></figure>
+          <figure><img src="/figures/fig_cumulative.png" alt="Cumulative conversation cost"><figcaption>Cumulative and total conversation cost</figcaption></figure>
+          <figure><img src="/figures/fig_penalty.png" alt="Paired penalty of statelessness"><figcaption>Paired penalty of statelessness</figcaption></figure>
+          <figure><img src="/figures/fig_drift.png" alt="Thermal drift diagnostic"><figcaption>Drift diagnostic (flat = no artifact)</figcaption></figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="dataset" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Benchmark workload</div>
+            <h2>A coherent, deterministic robot-assistant dataset</h2>
+            <p>
+              150 multi-turn conversations across ten embodied-AI domains, stored as JSONL and
+              ready for the harness. Turn lengths follow the benchmark's gamma distribution,
+              while every utterance is now natural robot dialogue instead of random filler.
+            </p>
+          </div>
+        </div>
+
+        <div class="dataset-stats" id="dataset-stats"></div>
+
+        <div class="dataset-grid">
+          <div class="panel">
+            <div class="panel-head"><h3>Topics</h3><span class="tag">10 domains</span></div>
+            <div id="topic-bars" class="topic-bars"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3>Length distribution</h3><span class="tag">deterministic seed 42</span></div>
+            <div id="length-bars" class="length-bars"></div>
+          </div>
+          <div class="panel sample-panel">
+            <div class="panel-head"><h3>Sample turns</h3><span class="tag" id="sample-meta"></span></div>
+            <div id="sample-turns" class="sample-turns"></div>
+          </div>
+        </div>
+
+        <div class="panel table-panel">
+          <div class="panel-head">
+            <h3>Conversation browser</h3>
+            <div class="filters">
+              <input type="search" id="conv-search" placeholder="Search id or topic…" aria-label="Search conversations">
+              <select id="filter-length"><option value="">All lengths</option></select>
+              <select id="filter-topic"><option value="">All topics</option></select>
+            </div>
+          </div>
+          <div class="table-scroll tall">
+            <table class="data-table" id="conv-table">
+              <thead><tr><th>ID</th><th>Turns</th><th>Topic</th><th>Opening user turn</th><th></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="code-grid">
+          <div class="panel code-card">
+            <h3>Generate the dataset</h3>
+            <pre><code>python -m src.cli gen-data --per-length 30 --seed 42</code></pre>
+          </div>
+          <div class="panel code-card">
+            <h3>Run the real benchmark</h3>
+            <pre><code>scripts/serve.sh                         # terminal 1
+python -m src.cli verify                # cache correctness gate
+python -m src.cli run --reps 5          # paired turns -> CSV
+python -m src.cli plot                  # figures + summary</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="method" class="section alt">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">How it works</div>
+            <h2>One server, byte-identical prompts, one controlled difference</h2>
+          </div>
+        </div>
+        <div class="method-grid">
+          <div class="panel method-card">
+            <span class="step">01</span>
+            <h3>Teacher-forced history</h3>
+            <p>The dataset's assistant reply is appended to the chat history after each response. The model still generates 32 tokens (timed), but its output is discarded so both modes see identical prompts.</p>
+          </div>
+          <div class="panel method-card">
+            <span class="step">02</span>
+            <h3>Stateless baseline</h3>
+            <p>Requests set <code>cache_prompt=false</code> and <code>id_slot=-1</code>. llama-server drops previous KV state and re-prefills the full ChatML transcript every turn.</p>
+          </div>
+          <div class="panel method-card">
+            <span class="step">03</span>
+            <h3>Stateful serving</h3>
+            <p>Requests set <code>cache_prompt=true</code> and pin <code>id_slot=0</code>. The server prefix-matches the previous prompt and reuses its KV-cache, prefilling only the new suffix.</p>
+          </div>
+          <div class="panel method-card">
+            <span class="step">04</span>
+            <h3>Fair, drift-resistant runner</h3>
+            <p>Conversation order is shuffled every repetition and both modes run back-to-back on the same conversation, alternating which goes first. Session order is logged for a thermal/clock drift check.</p>
+          </div>
+          <div class="panel method-card">
+            <span class="step">05</span>
+            <h3>Contamination gate</h3>
+            <p><code>verify</code> fails if any stateless turn reports cached tokens or if stateful late-turn prefill is not below half of stateless prefill. In the recorded run: 0 cached tokens.</p>
+          </div>
+          <div class="panel method-card">
+            <span class="step">06</span>
+            <h3>Clustered statistics</h3>
+            <p>Turns in one conversation are correlated, so the conversation is the unit of analysis. Paired differences and latency ratios are bootstrapped over conversations, stratified by 500-token context bins.</p>
+          </div>
+        </div>
+
+        <div class="panel hardware-panel">
+          <h3>Recorded setup &amp; scope</h3>
+          <div class="hardware-grid">
+            <div><span>Model</span><strong>Qwen2.5-1.5B-Instruct · Q4_K_M</strong></div>
+            <div><span>Server</span><strong>llama.cpp llama-server · single slot · 8192 ctx</strong></div>
+            <div><span>Acceleration</span><strong>Vulkan offload · NVIDIA GeForce RTX 5050 8 GB</strong></div>
+            <div><span>Decoding</span><strong>greedy (temperature 0) · 32 tokens/turn</strong></div>
+            <div><span>Metrics</span><strong>context / prefill / cached tokens · latency · RSS · VRAM</strong></div>
+            <div><span>Scope</span><strong>one small quantised model on one local GPU</strong></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <p><strong>stateful-llm-bench</strong> — measuring the re-prefill cost of stateless serving for local, single-user LLM assistants.</p>
+      <p class="muted">Companion demo to the report “Stateless by Default: The Re-Prefill Cost of Multi-Turn LLM Inference for Embodied and Local Single-User AI”.</p>
+    </div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

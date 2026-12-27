@@ -1,0 +1,7 @@
+requests>=2.31
+psutil>=5.9
+pandas>=2.0
+numpy>=1.24
+matplotlib>=3.7
+pytest>=7.4
+nvidia-ml-py>=12.0   # optional: VRAM sampling on NVIDIA GPUs
